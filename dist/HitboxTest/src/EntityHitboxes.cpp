@@ -30,15 +30,15 @@ void ForEachNearby(Pool* pool, const CVector& centre, int distance, Action actio
 
 void EntityHitboxes::Add(const CVector& centre) {
     const int distance = m_settings.distance;
-    if (m_settings.peds.alpha > 0 || m_settings.heads.alpha > 0)
+    if (m_settings.peds.IsShown() || m_settings.heads.IsShown())
         ForEachNearby(CPools::ms_pPedPool, centre, distance, [this](CPed* ped) { AddPed(ped); });
-    if (m_settings.vehicles.alpha > 0)
+    if (m_settings.vehicles.IsShown())
         ForEachNearby(CPools::ms_pVehiclePool, centre, distance,
                       [this](CVehicle* vehicle) { AddCollisionModel(vehicle, m_settings.vehicles); });
-    if (m_settings.objects.alpha > 0)
+    if (m_settings.objects.IsShown())
         ForEachNearby(CPools::ms_pObjectPool, centre, distance,
                       [this](CObject* object) { AddCollisionModel(object, m_settings.objects); });
-    if (m_settings.fuelTanks.alpha > 0)
+    if (m_settings.fuelTanks.IsShown())
         ForEachNearby(CPools::ms_pVehiclePool, centre, distance, [this](CVehicle* vehicle) { AddFuelTank(vehicle); });
 }
 
@@ -55,7 +55,7 @@ void EntityHitboxes::AddPed(CPed* ped) {
     for (int i = 0; i < data->m_nNumSpheres; ++i) {
         const CColSphere& sphere = data->m_pSpheres[i];
         const HitboxType& type = sphere.m_nFlags == HEAD_BODY_PART ? m_settings.heads : m_settings.peds;
-        if (type.alpha > 0) m_renderer.AddSphere(sphere.m_vecCenter, sphere.m_fRadius, type);
+        if (type.IsShown()) m_renderer.AddSphere(sphere.m_vecCenter, sphere.m_fRadius, type);
     }
 }
 
@@ -91,5 +91,6 @@ void EntityHitboxes::AddCollisionModel(CEntity* entity, const HitboxType& type) 
             }
             for (int k = 0; k < 3; ++k)
                 m_renderer.AddLine(points[k], points[(k + 1) % 3], type);
+            m_renderer.AddTriangle(points[0], points[1], points[2], type);
         }
 }

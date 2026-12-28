@@ -18,14 +18,19 @@ public:
 
 private:
     struct Edge { CVector a, b; }; // relative to the entity
-    using Edges = std::vector<Edge>;
+    struct Triangle { CVector points[3]; };
+    struct Mesh {
+        std::vector<Edge> outline;
+        std::vector<Triangle> triangles;
+    };
 
-    static Edges FindOutline(CCollisionData& data);
-    const Edges& GetOutline(int modelIndex, CCollisionData& data);
+    static std::vector<Edge> FindOutline(CCollisionData& data);
+    static std::vector<Triangle> CopyTriangles(CCollisionData& data);
+    const Mesh& GetMesh(int modelIndex, CCollisionData& data);
     void AddBuilding(CBuilding* building, CCollisionData& data, const CVector& centre);
 
     const Settings& m_settings;
     WireframeRenderer& m_renderer;
     // By model index. Holds copies, so it stays valid when the game unloads the collision.
-    std::unordered_map<int, Edges> m_outlines;
+    std::unordered_map<int, Mesh> m_meshes;
 };

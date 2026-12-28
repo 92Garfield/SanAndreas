@@ -8,6 +8,7 @@ constexpr char FILE_NAME[] = "HitboxTest.ini";
 constexpr char SECTION[]   = "Settings";
 
 std::string DepthKey(const SettingsOption& option) { return std::string(option.label) + " depth"; }
+std::string FillKey(const SettingsOption& option) { return std::string(option.label) + " fill"; }
 
 } // namespace
 
@@ -29,6 +30,7 @@ void SettingsFile::Load(const std::vector<SettingsOption>& options) const {
         // The file can be edited by hand, so keep the values in range.
         *option.value = std::clamp(read(option.label, *option.value), option.min, option.max);
         if (option.depthTest) *option.depthTest = read(DepthKey(option).c_str(), *option.depthTest) != 0;
+        if (option.fill) *option.fill = std::clamp(read(FillKey(option).c_str(), *option.fill), option.min, option.max);
     }
 }
 
@@ -41,6 +43,7 @@ void SettingsFile::Save(const std::vector<SettingsOption>& options) const {
     for (const SettingsOption& option : options) {
         add(option.label, *option.value);
         if (option.depthTest) add(DepthKey(option), *option.depthTest);
+        if (option.fill) add(FillKey(option), *option.fill);
     }
     // Mod Loader redirects this function in every .asi to another folder while the file does not exist yet.
     // Looking it up by name gets the original.

@@ -6,8 +6,11 @@
 // How one kind of hitbox is drawn.
 struct HitboxType {
     CRGBA colour;
-    int   alpha     = 100;   // percent, 0 skips this type
+    int   alpha     = 100;   // of the lines, percent
     bool  depthTest = false; // false: x-ray, visible through everything. true: hidden behind closer things
+    int   fillAlpha = 0;     // of the surfaces, percent
+
+    bool IsShown() const { return alpha > 0 || fillAlpha > 0; }
 };
 
 // Everything the player can change in the menu, with its default.

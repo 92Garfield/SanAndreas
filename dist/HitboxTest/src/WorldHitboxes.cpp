@@ -29,11 +29,34 @@ CVector NearestPointOnLine(const CVector& a, const CVector& b, const CVector& po
     return a + along * std::clamp(Dot(point - a, along) / lengthSquared, 0.0f, 1.0f);
 }
 
+CVector NearestPointOnTriangle(const CVector (&points)[3], const CVector& point) {
+    const CVector normal = TriangleNormal(points);
+    const CVector onPlane = point - normal * Dot(point - points[0], normal);
+    bool isInside = Dot(normal, normal) > 0.0f; // zero for a triangle without a surface
+    CVector nearest = points[0];
+    float nearestDistance = Dot(point - nearest, point - nearest);
+    for (int k = 0; k < 3; ++k) {
+        const CVector& a = points[k];
+        const CVector& b = points[(k + 1) % 3];
+        const CVector along = b - a, offset = onPlane - a;
+        const CVector cross(along.y * offset.z - along.z * offset.y, along.z * offset.x - along.x * offset.z,
+                            along.x * offset.y - along.y * offset.x);
+        if (Dot(cross, normal) < 0.0f) isInside = false;
+        const CVector candidate = NearestPointOnLine(a, b, point);
+        const float distance = Dot(point - candidate, point - candidate);
+        if (distance < nearestDistance) {
+            nearest = candidate;
+            nearestDistance = distance;
+        }
+    }
+    return isInside ? onPlane : nearest;
+}
+
 } // namespace
 
 void WorldHitboxes::Add(const CVector& centre) {
     auto* pool = CPools::ms_pBuildingPool;
-    if (m_settings.world.alpha <= 0 || !pool) return;
+    if (!m_settings.world.IsShown() || !pool) return;
     for (int i = 0; i < pool->m_nSize; ++i) {
         CBuilding* building = pool->GetAt(i);
         // Invisible buildings are drawn too: they are solid. Distant low-detail models have no collision.
@@ -50,21 +73,43 @@ void WorldHitboxes::Add(const CVector& centre) {
 void WorldHitboxes::AddBuilding(CBuilding* building, CCollisionData& data, const CVector& centre) {
     AddSpheresAndBoxes(m_renderer, building, data, m_settings.world);
     if (!data.m_pTriangles || !data.m_pVertices) return;
-    for (const Edge& edge : GetOutline(building->m_nModelIndex, data)) {
-        const CVector a = building->TransformFromObjectSpace(edge.a), b = building->TransformFromObjectSpace(edge.b);
-        if (IsNear(NearestPointOnLine(a, b, centre), centre, static_cast<float>(m_settings.distance)))
-            m_renderer.AddLine(a, b, m_settings.world);
-    }
+    const HitboxType& type = m_settings.world;
+    const float distance = static_cast<float>(m_settings.distance);
+    const Mesh& mesh = GetMesh(building->m_nModelIndex, data);
+    if (type.alpha > 0)
+        for (const Edge& edge : mesh.outline) {
+            const CVector a = building->TransformFromObjectSpace(edge.a), b = building->TransformFromObjectSpace(edge.b);
+            if (IsNear(NearestPointOnLine(a, b, centre), centre, distance)) m_renderer.AddLine(a, b, type);
+        }
+    if (type.fillAlpha > 0)
+        for (const Triangle& triangle : mesh.triangles) {
+            CVector points[3];
+            for (int k = 0; k < 3; ++k)
+                points[k] = building->TransformFromObjectSpace(triangle.points[k]);
+            if (IsNear(NearestPointOnTriangle(points, centre), centre, distance))
+                m_renderer.AddTriangle(points[0], points[1], points[2], type);
+        }
 }
 
-const WorldHitboxes::Edges& WorldHitboxes::GetOutline(int modelIndex, CCollisionData& data) {
-    if (const auto found = m_outlines.find(modelIndex); found != m_outlines.end()) return found->second;
-    if (m_outlines.size() >= MAX_CACHED_MODELS) m_outlines.clear();
-    return m_outlines[modelIndex] = FindOutline(data);
+const WorldHitboxes::Mesh& WorldHitboxes::GetMesh(int modelIndex, CCollisionData& data) {
+    if (const auto found = m_meshes.find(modelIndex); found != m_meshes.end()) return found->second;
+    if (m_meshes.size() >= MAX_CACHED_MODELS) m_meshes.clear();
+    return m_meshes[modelIndex] = { FindOutline(data), CopyTriangles(data) };
+}
+
+std::vector<WorldHitboxes::Triangle> WorldHitboxes::CopyTriangles(CCollisionData& data) {
+    std::vector<Triangle> triangles(data.m_nNumTriangles);
+    for (int i = 0; i < data.m_nNumTriangles; ++i) {
+        const CColTriangle& source = data.m_pTriangles[i];
+        const int indices[3] = { source.m_nVertA, source.m_nVertB, source.m_nVertC };
+        for (int k = 0; k < 3; ++k)
+            data.GetTrianglePoint(triangles[i].points[k], indices[k]);
+    }
+    return triangles;
 }
 
 // Every triangle edge once, without the ones that only divide a flat surface.
-WorldHitboxes::Edges WorldHitboxes::FindOutline(CCollisionData& data) {
+std::vector<WorldHitboxes::Edge> WorldHitboxes::FindOutline(CCollisionData& data) {
     struct Side {
         int first, second; // vertex indices, smaller one first
         CVector normal;
@@ -87,7 +132,7 @@ WorldHitboxes::Edges WorldHitboxes::FindOutline(CCollisionData& data) {
         return a.first != b.first ? a.first < b.first : a.second < b.second;
     });
 
-    Edges edges;
+    std::vector<Edge> edges;
     for (size_t start = 0, end; start < sides.size(); start = end) {
         const Side& side = sides[start];
         for (end = start + 1; end < sides.size(); ++end)

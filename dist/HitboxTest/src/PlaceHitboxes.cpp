@@ -34,8 +34,8 @@ bool IsRaceCheckpoint(const ScriptArea& area) {
 } // namespace
 
 void PlaceHitboxes::Add(const CVector& centre) {
-    if (m_settings.entrances.alpha > 0) AddEntrances(centre);
-    if (m_settings.graffiti.alpha > 0) AddGraffiti(centre);
+    if (m_settings.entrances.IsShown()) AddEntrances(centre);
+    if (m_settings.graffiti.IsShown()) AddGraffiti(centre);
     AddScriptAreas(centre);
 }
 
@@ -90,7 +90,7 @@ void PlaceHitboxes::AddScriptAreas(const CVector& centre) {
         if (!IsInRange(nearest, centre)) continue;
 
         const HitboxType& type = IsRaceCheckpoint(area) ? m_settings.raceCheckpoints : m_settings.missionAreas;
-        if (type.alpha <= 0) continue;
+        if (!type.IsShown()) continue;
         CVector corners[8];
         for (int i = 0; i < 8; ++i)
             corners[i] = BoxCorner(min, max, i);

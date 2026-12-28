@@ -27,8 +27,9 @@ private:
 
     std::vector<SettingsOption> m_rows;
     SettingsFile m_file;
-    KeyPress m_menuKey, m_depthKey;
+    KeyPress m_menuKey, m_depthKey, m_fillKey;
     bool m_open = false;
+    bool m_isEditingFill = false; // left and right change the fill instead of the lines
     int m_selected = 0;
     Arrow m_held = Arrow::None;
     DWORD m_nextRepeat = 0;

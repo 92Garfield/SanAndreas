@@ -10,7 +10,9 @@ struct SettingsOption {
     int* value;
     int min, max, step;
     const char* unit;
-    bool* depthTest; // only for hitbox types
+    // Only for hitbox types. The fill has the same range and step as the value.
+    bool* depthTest = nullptr;
+    int* fill       = nullptr;
 };
 
 // The single list behind both the menu and the settings file.
