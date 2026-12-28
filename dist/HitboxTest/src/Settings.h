@@ -25,4 +25,5 @@ struct Settings {
     HitboxType raceCheckpoints { CRGBA(255, 140, 30, 255) };
     HitboxType entrances       { CRGBA(255, 255, 255, 255) };
     HitboxType graffiti        { CRGBA(170, 90, 255, 255) };
+    HitboxType world           { CRGBA(255, 170, 200, 255), 100, true }; // x-ray would show every wall behind this one
 };

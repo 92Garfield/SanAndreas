@@ -2,21 +2,29 @@
 
 #include "ScopedRenderState.h"
 
+#include <CCamera.h>
+
 #include <cmath>
 
 namespace {
 
-constexpr int CIRCLE_SEGMENTS = 12;
-constexpr int BATCH_VERTICES  = 2000; // must be even: two vertices per line
+constexpr int   CIRCLE_SEGMENTS = 12;
+constexpr int   BATCH_VERTICES  = 2000; // must be even: two vertices per line
+constexpr float DEPTH_PULL     = 0.005f; // part of the way to the camera
 
 } // namespace
 
 void WireframeRenderer::AddLine(const CVector& a, const CVector& b, const HitboxType& type) {
     const CRGBA& colour = type.colour;
     const auto alpha = static_cast<unsigned char>(type.alpha * 255 / 100);
-    for (const CVector* point : { &a, &b }) {
+    // Collision often lies exactly on the visible surface, where the lines would flicker. Moving them
+    // straight towards the camera keeps them at the same place on the screen.
+    const CVector camera = TheCamera.GetPosition();
+    const float pull = type.depthTest ? DEPTH_PULL : 0.0f;
+    for (const CVector& corner : { a, b }) {
+        const CVector point = corner + (camera - corner) * pull;
         RwIm3DVertex vertex{};
-        RwIm3DVertexSetPos(&vertex, point->x, point->y, point->z);
+        RwIm3DVertexSetPos(&vertex, point.x, point.y, point.z);
         RwIm3DVertexSetRGBA(&vertex, colour.r, colour.g, colour.b, alpha);
         (type.depthTest ? m_depthTestedLines : m_xrayLines).push_back(vertex);
     }

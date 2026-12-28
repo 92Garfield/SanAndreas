@@ -1,5 +1,6 @@
 #include "EntityHitboxes.h"
 
+#include "CollisionShapes.h"
 #include "Geometry.h"
 
 #include <CModelInfo.h>
@@ -76,20 +77,7 @@ void EntityHitboxes::AddCollisionModel(CEntity* entity, const HitboxType& type) 
     CCollisionData* data = model ? model->m_pColData : nullptr;
     if (!data) return;
 
-    if (data->m_pSpheres)
-        for (int i = 0; i < data->m_nNumSpheres; ++i) {
-            const CColSphere& sphere = data->m_pSpheres[i];
-            m_renderer.AddSphere(entity->TransformFromObjectSpace(sphere.m_vecCenter), sphere.m_fRadius, type);
-        }
-
-    if (data->m_pBoxes)
-        for (int i = 0; i < data->m_nNumBoxes; ++i) {
-            const CBox& box = data->m_pBoxes[i];
-            CVector corners[8];
-            for (int k = 0; k < 8; ++k)
-                corners[k] = entity->TransformFromObjectSpace(BoxCorner(box.m_vecMin, box.m_vecMax, k));
-            m_renderer.AddBox(corners, type);
-        }
+    AddSpheresAndBoxes(m_renderer, entity, *data, type);
 
     if (data->m_pTriangles && data->m_pVertices)
         for (int i = 0; i < data->m_nNumTriangles; ++i) {

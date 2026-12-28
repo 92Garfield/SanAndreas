@@ -30,5 +30,6 @@ void HitboxTest::Draw() {
     const CVector centre = player->GetPosition();
     m_entities.Add(centre);
     m_places.Add(centre);
+    m_world.Add(centre);
     m_renderer.Flush();
 }

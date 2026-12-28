@@ -10,7 +10,7 @@ SettingsOption MakeTypeOption(const char* label, HitboxType& type) {
 
 std::vector<SettingsOption> ListOptions(Settings& settings) {
     return {
-        { "Distance",       &settings.distance,      1, 100, 1, " m", nullptr },
+        { "Distance",       &settings.distance,      1, 300, 1, " m", nullptr },
         { "Sphere density", &settings.sphereDensity, 1, 10,  1, "",   nullptr },
         { "Box density",    &settings.boxDensity,    0, 10,  1, "",   nullptr },
         MakeTypeOption("Peds",             settings.peds),
@@ -22,5 +22,6 @@ std::vector<SettingsOption> ListOptions(Settings& settings) {
         MakeTypeOption("Race checkpoints", settings.raceCheckpoints),
         MakeTypeOption("Entrances",        settings.entrances),
         MakeTypeOption("Graffiti",         settings.graffiti),
+        MakeTypeOption("World",            settings.world),
     };
 }
