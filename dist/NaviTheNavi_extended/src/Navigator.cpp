@@ -48,6 +48,25 @@ Point NearestOnLine(Point position, Point a, Point b) {
 
 } // namespace
 
+int Navigator::SetMarker(const CVector& position, bool isHeightKnown) {
+    ClearMarker();
+    // The same way as the game's map screen does it.
+    const int handle = CRadar::SetCoordBlip(BLIP_COORD, position, 0, BLIP_DISPLAY_BLIP_ONLY, nullptr);
+    CRadar::SetBlipSprite(handle, RADAR_SPRITE_WAYPOINT);
+    FrontEndMenuManager.m_nTargetBlipIndex = handle;
+    if (const tRadarTrace* marker = FindMarker()) {
+        m_markerId = GetBlipId(*marker);
+        m_isMarkerSnapped = isHeightKnown;
+    }
+    return handle;
+}
+
+void Navigator::ClearMarker() {
+    if (const tRadarTrace* marker = FindMarker())
+        CRadar::ClearBlip(marker->m_nCounter << 16 | static_cast<int>(marker - CRadar::ms_RadarTrace));
+    FrontEndMenuManager.m_nTargetBlipIndex = 0;
+}
+
 Navigator::Travel Navigator::GetTravel() {
     const CVehicle* vehicle = FindPlayerVehicle(-1, false);
     if (!vehicle) return Travel::OnFoot;

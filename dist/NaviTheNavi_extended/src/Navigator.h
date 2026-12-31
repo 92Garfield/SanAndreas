@@ -20,6 +20,11 @@ public:
     void Update(const std::vector<Collectible>& shown, const std::vector<RouteTarget>& autoTargets);
     void Draw(MapDrawing& drawing) const;
 
+    // Replaces the player's map marker. Returns the handle of the new one.
+    int SetMarker(const CVector& position, bool isHeightKnown);
+    void ClearMarker();
+    bool HasMarker() const { return m_hasTarget && m_markerId; }
+
     bool HasTarget() const { return m_hasTarget; }
     CVector GetTarget() const { return { m_target.x, m_target.y, m_targetHeight }; }
     bool IsTargetHeightKnown() const { return m_isHeightKnown; } // not for a marker set by hand

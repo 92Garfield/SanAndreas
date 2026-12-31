@@ -1,13 +1,13 @@
 #include "SettingsFile.h"
 
-#include <windows.h>
+#include "ModFolder.h"
 
 namespace {
 
 constexpr char FILE_NAME[]    = "NaviTheNavi.ini";
 constexpr char SHOW_SECTION[] = "Show";
 constexpr char AUTO_SECTION[] = "Auto route";
-constexpr char COMPANION_SECTION[] = "Companion", COMPANION_KEY[] = "Dash";
+constexpr char COMPANION_SECTION[] = "Companion", COMPANION_KEY[] = "Navi";
 
 void AddEntry(std::string& lines, const char* key, bool value) {
     lines += std::string(key) + (value ? "=1" : "=0");
@@ -25,15 +25,7 @@ void WriteSection(const char* section, const std::string& lines, const std::stri
 
 } // namespace
 
-SettingsFile::SettingsFile() {
-    HMODULE module = nullptr; // the .asi that contains this code
-    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, FILE_NAME, &module);
-    char path[MAX_PATH] = {};
-    GetModuleFileNameA(module, path, MAX_PATH);
-    m_path = path;
-    m_path.erase(m_path.find_last_of('\\') + 1);
-    m_path += FILE_NAME;
-}
+SettingsFile::SettingsFile() : m_path(GetModFolder() + FILE_NAME) {}
 
 void SettingsFile::Load(Settings& settings) const {
     const auto read = [this](const char* section, const char* key, bool& value) {

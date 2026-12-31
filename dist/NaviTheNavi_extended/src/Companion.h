@@ -2,22 +2,28 @@
 
 #include "CompanionWings.h"
 #include "Settings.h"
+#include "StreetGraph.h"
 
+#include <CRGBA.h>
 #include <CVector.h>
 
 #include <deque>
 
 class Navigator;
 
-// Dash, a small glowing firefly. Flies ahead along the route, circles the target and otherwise stays with the player.
+// The navigation system in the world: a small glowing firefly. Flies ahead along the route, circles the target and otherwise stays with the player.
 class Companion {
 public:
     Companion(const Settings& settings, const Navigator& navigator) : m_settings(settings), m_navigator(navigator) {}
 
-    // Call once per frame, after the game has moved everything.
-    void Update();
+    // Call once per frame, after the game has moved everything. While it talks, it stays at a place on the screen.
+    void Update(bool isTalking, Point talkingPlace);
     // Call while the game draws its effects.
     void Draw() const;
+
+    // False while it is hidden or behind the camera.
+    bool FindOnScreen(Point& place) const;
+    CRGBA GetColour() const;
 
 private:
     enum class Mood { Idle, Guiding, AtTarget };
@@ -37,6 +43,8 @@ private:
     Goal GuidingGoal() const;
     Goal TargetGoal() const;
     void Fly(float seconds);
+    void FlyToScreen(float seconds, bool isTalking, Point place);
+    float GetTalkPart() const;
     void UpdateColour(float seconds);
     void UpdateTrail(float seconds);
     void Turn(float seconds);
@@ -50,6 +58,7 @@ private:
     const Navigator& m_navigator;
 
     bool m_isOut = false;
+    float m_talk = 0;               // from 0, in the world, to 1, at its place on the screen
     Mood m_mood = Mood::Idle;
     // Along the route, in metres from its start:
     float m_along = 0;              // where it leads the player to right now

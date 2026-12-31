@@ -51,6 +51,10 @@ constexpr float SMALL_SIZE     = 0.4f;  // part of the full size, close to the p
 constexpr float SMALL_DISTANCE = 2.0f;  // up to here it is small
 constexpr float FULL_DISTANCE  = 8.0f;  // and from here on it has its full size
 
+constexpr float TALK_DISTANCE  = 2.5f;  // from the camera
+constexpr float TALK_SIZE      = 0.3f;
+constexpr float TALK_FLIGHT    = 0.7f;  // seconds to get there
+
 constexpr float TURN_SPEED     = 7.0f;
 constexpr float MAX_BANK       = 0.6f;  // radians
 constexpr float MAX_PITCH      = 0.45f;
@@ -70,6 +74,24 @@ CPhysical* FindPlayerBody() {
 
 CVector GetVelocity(const CPhysical* body) { return body->m_vecMoveSpeed * SPEED_UNIT; }
 
+// The camera's position and directions, scaled so that the edges of the screen are at -1 and 1 in a distance of 1 m.
+struct View {
+    CVector position, forward, right, up;
+};
+
+View GetView() {
+    const RwMatrix& matrix = *RwFrameGetMatrix(RwCameraGetFrame(TheCamera.m_pRwCamera));
+    const RwV2d& window = TheCamera.m_pRwCamera->viewWindow;
+    const CVector forward(matrix.at.x, matrix.at.y, matrix.at.z), up(matrix.up.x, matrix.up.y, matrix.up.z);
+    return { CVector(matrix.pos.x, matrix.pos.y, matrix.pos.z), forward, CVector::Cross(forward, up) * window.x, up * window.y };
+}
+
+CVector ScreenToWorld(Point place, float distance) {
+    const View view = GetView();
+    const float x = place.x / RsGlobal.maximumWidth * 2.0f - 1.0f, y = 1.0f - place.y / RsGlobal.maximumHeight * 2.0f;
+    return view.position + (view.forward + view.right * x + view.up * y) * distance;
+}
+
 // The ground at or below a height. Falls back if there is none, or none loaded.
 float FindGround(Point point, float from, float fallback) {
     bool isFound = false;
@@ -79,9 +101,10 @@ float FindGround(Point point, float from, float fallback) {
 
 } // namespace
 
-void Companion::Update() {
+void Companion::Update(bool isTalking, Point talkingPlace) {
     if (!m_settings.hasCompanion || !FindPlayerPed() || CCutsceneMgr::ms_running) {
         m_isOut = false;
+        m_talk = 0;
         m_trail.clear();
         return;
     }
@@ -90,6 +113,7 @@ void Companion::Update() {
     m_mood = ChooseMood();
     MoveAlongRoute(seconds);
     Fly(seconds);
+    FlyToScreen(seconds, isTalking, talkingPlace);
     Turn(seconds);
     UpdateColour(seconds);
     UpdateTrail(seconds);
@@ -216,12 +240,44 @@ void Companion::Fly(float seconds) {
                                    std::sin(m_time * 3.1f) * 0.12f);
 }
 
+// Its place in the world is still updated, so that it can fly back there.
+void Companion::FlyToScreen(float seconds, bool isTalking, Point place) {
+    m_talk = std::clamp(m_talk + (isTalking ? seconds : -seconds) / TALK_FLIGHT, 0.0f, 1.0f);
+    if (m_talk <= 0) return;
+    CVector goal = ScreenToWorld(place, TALK_DISTANCE);
+    goal.z += std::sin(m_time * 3.1f) * 0.02f;
+    m_shown += (goal - m_shown) * GetTalkPart();
+}
+
+// Starts and ends gently.
+float Companion::GetTalkPart() const { return m_talk * m_talk * (3.0f - 2.0f * m_talk); }
+
+bool Companion::FindOnScreen(Point& place) const {
+    if (!m_isOut) return false;
+    const View view = GetView();
+    const CVector way = m_shown - view.position;
+    const float distance = CVector::Dot(way, view.forward);
+    if (distance < 0.1f) return false;
+    const float x = CVector::Dot(way, view.right) / view.right.MagnitudeSqr() / distance;
+    const float y = CVector::Dot(way, view.up) / view.up.MagnitudeSqr() / distance;
+    place = { (x + 1.0f) * 0.5f * RsGlobal.maximumWidth, (1.0f - y) * 0.5f * RsGlobal.maximumHeight };
+    return true;
+}
+
+CRGBA Companion::GetColour() const {
+    return CRGBA(static_cast<unsigned char>(m_colour.x), static_cast<unsigned char>(m_colour.y),
+                 static_cast<unsigned char>(m_colour.z), 255);
+}
+
 // Looks where it flies. While it hovers, it looks where the player looks, and at the player while it waits.
 void Companion::Turn(float seconds) {
     CPhysical* body = FindPlayerBody();
     const float speed = m_velocity.Magnitude2D();
     float wanted = body->GetHeading();
-    if (speed > MIN_FLIGHT) {
+    if (m_talk > 0) {
+        const CVector way = TheCamera.GetPosition() - m_shown;
+        wanted = std::atan2(-way.x, way.y);
+    } else if (speed > MIN_FLIGHT) {
         wanted = std::atan2(-m_velocity.x, m_velocity.y);
     } else if (m_isWaiting) {
         const CVector way = body->GetPosition() - m_position;
@@ -263,6 +319,10 @@ void Companion::UpdateColour(float seconds) {
 }
 
 void Companion::UpdateTrail(float seconds) {
+    if (m_talk > 0) { // it moves with the camera then
+        m_trail.clear();
+        return;
+    }
     for (TrailPoint& point : m_trail) point.age += seconds;
     while (!m_trail.empty() && m_trail.back().age > TRAIL_SECONDS) m_trail.pop_back();
     if (m_trail.empty() || (m_shown - m_trail.front().position).Magnitude() > TRAIL_SPACING)
@@ -279,7 +339,8 @@ float Companion::SizeNearPlayer() const {
 // Also grows a little with the distance to the camera, to stay visible ahead of a fast car.
 float Companion::GetSize() const {
     const float distance = (TheCamera.GetPosition() - m_shown).Magnitude();
-    return std::clamp(distance / 10.0f, 1.0f, 2.5f) * SizeNearPlayer();
+    const float size = std::clamp(distance / 10.0f, 1.0f, 2.5f) * SizeNearPlayer();
+    return size + (TALK_SIZE - size) * GetTalkPart();
 }
 
 void Companion::Glow() const {

@@ -4,16 +4,22 @@
 #include "MapDrawing.h"
 
 #include <common.h>
+#include <CCutsceneMgr.h>
 
 NaviTheNavi::NaviTheNavi() {
     using plugin::Events;
     if (!plugin::ValidateGameVersion()) return;
     Events::initGameEvent += [this] { LoadStreets(); };
     Events::gameProcessEvent += [this] {
+        m_tips.Update(m_settings.hasCompanion && !CCutsceneMgr::ms_running); // may set the marker for the route
         UpdateRoute();
-        m_companion.Update();
+        m_companion.Update(m_tips.IsTalking(), Tips::GetSpeakerPlace());
     };
     Events::renderEffectsEvent += [this] { m_companion.Draw(); };
+    Events::drawHudEvent += [this] {
+        Point speaker;
+        if (m_companion.FindOnScreen(speaker)) m_tips.Draw(speaker, m_companion.GetColour());
+    };
     // The game draws its map icons through one function, both on the minimap and on the map screen.
     // Drawing just before it puts our things above the map and below the game's icons.
     Events::drawBlipsEvent.before += [this] { DrawOnMap(); };

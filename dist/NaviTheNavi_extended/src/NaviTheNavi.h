@@ -6,6 +6,7 @@
 #include "Navigator.h"
 #include "Settings.h"
 #include "StreetGraph.h"
+#include "Tips.h"
 
 // The mod itself: owns all parts and connects them to the game's events.
 class NaviTheNavi {
@@ -25,5 +26,6 @@ private:
     Navigator m_navigator{ m_streets };
     MapPanel m_panel{ m_settings };
     Companion m_companion{ m_settings, m_navigator };
+    Tips m_tips{ m_navigator };
     std::vector<Collectible> m_shown; // on the map
 };
