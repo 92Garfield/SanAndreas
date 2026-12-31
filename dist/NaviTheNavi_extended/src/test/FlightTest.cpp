@@ -51,6 +51,33 @@ int main() {
     Check(FindCorners({ { 0, 0 }, { 50, 0 }, { 50, 2 }, { 100, 2 } }).empty(), "a small kink is none");
     Check(FindCorners({}).empty() && FindCorners({ { 1, 1 }, { 1, 1 }, { 2, 1 } }).empty(), "accepts short paths");
 
+    const auto late = FindCorners({ { 0, 0 }, { 6, 0 }, { 6, 100 } });
+    Check(late.size() == 1 && std::abs(late[0] - 6) < 4, "finds a corner right after the start");
+
+    for (const float speed : { 3.0f, 15.0f, 35.0f }) { // on foot, in town, fast
+        std::printf("      towards two corners at %.0f metres per second\n", speed);
+        const std::vector<float> corners{ 200, 240 };
+        const float lead = 5 + speed * 0.6f, notice = std::min(30 + speed * 2.5f, 90.0f), seconds = 1 / 30.0f;
+        CornerGuide guide;
+        float shownAt = -1, last = 0, slowest = 1e9f;
+        bool isTooFar = false, isBehind = false, isWaitingThere = false;
+        for (float progress = 0; progress < 400; progress += speed * seconds) {
+            guide.Update(corners, progress, progress + lead, notice, speed, seconds);
+            const float along = guide.GetAlong();
+            if (shownAt < 0 && along >= 210) shownAt = progress;
+            if (progress < 200 && along > std::max(220.0f, progress + lead) + 0.01f) isTooFar = true;
+            if (along < progress + lead - 0.01f) isBehind = true;
+            if (progress < 200) isWaitingThere = along > 215;
+            slowest = std::min(slowest, 200 - shownAt);
+            last = along - progress;
+        }
+        Check(shownAt > 0 && slowest > std::max(15.0f, speed), "shows the turn at least 15 m and a second before it");
+        Check(!isTooFar, "shows only the first of two corners");
+        Check(!isBehind, "never falls behind its usual place");
+        Check(isWaitingThere, "is behind the corner when the player gets there");
+        Check(std::abs(last - lead) < 0.01f, "leads as usual afterwards");
+    }
+
     for (const float rate : { 15.0f, 30.0f, 60.0f, 240.0f }) {
         std::printf("      at %.0f frames per second\n", rate);
         const float seconds = 1 / rate;

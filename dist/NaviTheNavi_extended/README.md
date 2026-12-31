@@ -48,7 +48,7 @@ The navi is a small glowing firefly that shows the way in the world itself. Pres
 | Amber | On the way to a target | Flies ahead along the route, further ahead the faster you are |
 | Magenta | Within 40 m of the target | Flies to it and circles it, also on roofs |
 
-Close to you it shrinks to 40% of its size. At a sharp corner it flies on around it and waits 20 m behind it until you catch up. It uses the same target as the route on the map. It is hidden in cutscenes and flies through walls.
+Close to you it shrinks to 40% of its size. Well before a sharp corner (30 m on foot, up to 90 m at speed) it flies ahead around it, then back and forth between the corner and the street you need, so you can see early which way to turn. When you are close, it waits 20 m behind the corner. It uses the same target as the route on the map. It is hidden in cutscenes and flies through walls.
 
 ### Tips
 

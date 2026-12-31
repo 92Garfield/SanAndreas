@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CompanionWings.h"
+#include "Flight.h"
 #include "Settings.h"
 #include "StreetGraph.h"
 
@@ -60,12 +61,8 @@ private:
     bool m_isOut = false;
     float m_talk = 0;               // from 0, in the world, to 1, at its place on the screen
     Mood m_mood = Mood::Idle;
-    // Along the route, in metres from its start:
-    float m_along = 0;              // where it leads the player to right now
-    float m_waitAt = 0;             // where it waits behind a corner, 0 for nowhere
-    float m_alongSpeed = 0;         // its own speed on the way there
-    bool m_isWaiting = false;       // or on the way there
-    unsigned m_routeNumber = 0;     // the route these belong to
+    CornerGuide m_guide;            // where along the route it leads the player
+    unsigned m_routeNumber = 0;     // the route this belongs to
     float m_time = 0;               // seconds of flight, for bobbing and circling
     CVector m_position, m_velocity; // without the bobbing
     float m_heading = 0;            // in radians, as the game counts them

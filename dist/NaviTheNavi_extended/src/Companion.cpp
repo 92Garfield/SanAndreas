@@ -32,8 +32,9 @@ constexpr float LEAD_ON_FOOT   = 5.0f;
 constexpr float LEAD_DRIVING   = 7.0f;  // plus the size of the vehicle
 constexpr float LEAD_SECONDS   = 0.6f;  // plus the way driven in this time
 constexpr float MAX_LEAD       = 40.0f;
-constexpr float BEHIND_CORNER  = 20.0f; // waits this far behind a sharp corner until the player catches up
-constexpr float CORNER_SPEED   = 15.0f; // metres per second faster than the player on the way there
+constexpr float NOTICE_CORNER  = 30.0f; // shows the way around a sharp corner from this distance on
+constexpr float NOTICE_SECONDS = 2.5f;  // plus the way driven in this time
+constexpr float MAX_NOTICE     = 90.0f;
 constexpr float GUIDING_HEIGHT = 1.8f;  // above the ground
 constexpr float SWAY           = 0.35f; // to both sides while guiding
 
@@ -163,35 +164,19 @@ float Companion::UsualLead() {
     return std::min(lead, MAX_LEAD);
 }
 
-// Once it reaches a corner it flies on behind it, and stays there until its usual place is further ahead.
-// Remembers where it waits, because the usual lead shrinks when the player brakes for the corner.
 void Companion::MoveAlongRoute(float seconds) {
-    const float usual = m_navigator.GetProgress() + UsualLead();
-    const bool isNewRoute = m_routeNumber != m_navigator.GetRouteNumber();
-    if (isNewRoute || m_mood != Mood::Guiding) m_waitAt = 0;
+    if (m_routeNumber != m_navigator.GetRouteNumber() || m_mood != Mood::Guiding) m_guide.Reset();
     m_routeNumber = m_navigator.GetRouteNumber();
-    if (m_mood == Mood::Guiding)
-        for (const float corner : m_navigator.GetCorners())
-            if (corner > m_navigator.GetProgress() && corner <= usual) m_waitAt = std::max(m_waitAt, corner + BEHIND_CORNER);
-
-    const bool wasWaiting = m_isWaiting && !isNewRoute;
-    m_isWaiting = m_waitAt > usual;
-    m_alongSpeed = 0;
-    if (!m_isWaiting) {
-        m_along = usual;
-        return;
-    }
-    if (!wasWaiting) m_along = usual;
-    if (m_along >= m_waitAt) return;
-    // Along the route instead of straight to the place, so that the player sees which way it turns.
-    m_alongSpeed = GetVelocity(FindPlayerBody()).Magnitude2D() + CORNER_SPEED;
-    m_along = std::min(m_along + m_alongSpeed * seconds, m_waitAt);
+    if (m_mood != Mood::Guiding) return;
+    const float progress = m_navigator.GetProgress(), speed = GetVelocity(FindPlayerBody()).Magnitude2D();
+    const float notice = std::min(NOTICE_CORNER + speed * NOTICE_SECONDS, MAX_NOTICE);
+    m_guide.Update(m_navigator.GetCorners(), progress, progress + UsualLead(), notice, speed, seconds);
 }
 
 Companion::Goal Companion::GuidingGoal() const {
     CPhysical* body = FindPlayerBody();
     const CVector position = body->GetPosition(), velocity = GetVelocity(body);
-    const float lead = std::max(m_along - m_navigator.GetProgress(), 0.0f);
+    const float lead = std::max(m_guide.GetAlong() - m_navigator.GetProgress(), 0.0f);
     const PathSpot spot = m_navigator.LookAhead(lead);
     const float sway = std::sin(m_time * 2.3f) * SWAY;
     Goal goal;
@@ -205,9 +190,10 @@ Companion::Goal Companion::GuidingGoal() const {
         goal.position.z = std::max(ground, position.z - 1.0f - lead * 0.5f) + GUIDING_HEIGHT;
     }
     // It moves along the route as fast as the player does, but in the direction the route has there.
-    // Around a corner it has its own speed, and none while it waits.
-    const float along = m_isWaiting ? m_alongSpeed : velocity.x * spot.startDirection.x + velocity.y * spot.startDirection.y;
-    goal.velocity = CVector(spot.direction.x * along, spot.direction.y * along, m_isWaiting ? 0.0f : velocity.z);
+    // At a corner it has its own speed, and none while it waits.
+    const bool isWaiting = m_guide.IsWaiting();
+    const float along = isWaiting ? m_guide.GetSpeed() : velocity.x * spot.startDirection.x + velocity.y * spot.startDirection.y;
+    goal.velocity = CVector(spot.direction.x * along, spot.direction.y * along, isWaiting ? 0.0f : velocity.z);
     return goal;
 }
 
@@ -279,7 +265,7 @@ void Companion::Turn(float seconds) {
         wanted = std::atan2(-way.x, way.y);
     } else if (speed > MIN_FLIGHT) {
         wanted = std::atan2(-m_velocity.x, m_velocity.y);
-    } else if (m_isWaiting) {
+    } else if (m_guide.IsWaiting()) {
         const CVector way = body->GetPosition() - m_position;
         wanted = std::atan2(-way.x, way.y);
     }
