@@ -1,0 +1,60 @@
+#pragma once
+
+#include "Settings.h"
+
+#include <CVector.h>
+
+#include <deque>
+
+class Navigator;
+
+// Dash, a small glowing firefly. Flies ahead along the route, circles the target and otherwise stays with the player.
+class Companion {
+public:
+    Companion(const Settings& settings, const Navigator& navigator) : m_settings(settings), m_navigator(navigator) {}
+
+    // Call once per frame, after the game has moved everything.
+    void Update();
+    // Call while the game draws its effects.
+    void DrawTrail() const;
+
+private:
+    enum class Mood { Idle, Guiding, AtTarget };
+    struct Goal {
+        CVector position, velocity; // velocity in metres per second
+    };
+    struct TrailPoint {
+        CVector position;
+        float age; // in seconds
+    };
+
+    Mood ChooseMood() const;
+    static float UsualLead();
+    void MoveAlongRoute(float seconds);
+    Goal FindGoal() const;
+    Goal IdleGoal() const;
+    Goal GuidingGoal() const;
+    Goal TargetGoal() const;
+    void Fly(float seconds);
+    void UpdateColour(float seconds);
+    void UpdateTrail(float seconds);
+    void Glow() const;
+    float SizeNearPlayer() const;
+
+    const Settings& m_settings;
+    const Navigator& m_navigator;
+
+    bool m_isOut = false;
+    Mood m_mood = Mood::Idle;
+    // Along the route, in metres from its start:
+    float m_along = 0;              // where it leads the player to right now
+    float m_waitAt = 0;             // where it waits behind a corner, 0 for nowhere
+    float m_alongSpeed = 0;         // its own speed on the way there
+    bool m_isWaiting = false;       // or on the way there
+    unsigned m_routeNumber = 0;     // the route these belong to
+    float m_time = 0;               // seconds of flight, for bobbing and circling
+    CVector m_position, m_velocity; // without the bobbing
+    CVector m_shown;                // with it
+    CVector m_colour;               // red, green and blue from 0 to 255
+    std::deque<TrailPoint> m_trail; // newest first
+};
