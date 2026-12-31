@@ -47,14 +47,21 @@ constexpr float TRAIL_WIDTH    = 0.09f; // half of it, at the head
 constexpr float TRAIL_SPACING  = 0.05f;
 constexpr int   TRAIL_ALPHA    = 170;
 
-constexpr float SMALL_SIZE     = 0.5f;  // part of the full size, close to the player
+constexpr float SMALL_SIZE     = 0.4f;  // part of the full size, close to the player
 constexpr float SMALL_DISTANCE = 2.0f;  // up to here it is small
 constexpr float FULL_DISTANCE  = 8.0f;  // and from here on it has its full size
+
+constexpr float TURN_SPEED     = 7.0f;
+constexpr float MAX_BANK       = 0.6f;  // radians
+constexpr float MAX_PITCH      = 0.45f;
+constexpr float MIN_FLIGHT     = 1.5f;  // metres per second. Slower, it does not look where it flies
+constexpr float CALM_FLAPS     = 6.0f, FAST_FLAPS = 11.0f; // wing beats per second
+constexpr float FULL_TURN      = 6.2831853f;
 
 constexpr float COLOUR_SPEED   = 4.0f;
 constexpr float SPEED_UNIT     = 50.0f; // the game counts speed in metres per 1/50 second
 
-const CVector WHITE(225.0f, 235.0f, 255.0f), AMBER(255.0f, 150.0f, 30.0f), MAGENTA(255.0f, 40.0f, 170.0f);
+const CVector GREEN(150.0f, 255.0f, 70.0f), AMBER(255.0f, 150.0f, 30.0f), MAGENTA(255.0f, 40.0f, 170.0f);
 
 CPhysical* FindPlayerBody() {
     if (CVehicle* vehicle = FindPlayerVehicle(-1, false)) return vehicle;
@@ -83,6 +90,7 @@ void Companion::Update() {
     m_mood = ChooseMood();
     MoveAlongRoute(seconds);
     Fly(seconds);
+    Turn(seconds);
     UpdateColour(seconds);
     UpdateTrail(seconds);
     Glow();
@@ -199,6 +207,7 @@ void Companion::Fly(float seconds) {
         m_position = goal.position;
         m_velocity = goal.velocity;
         m_trail.clear();
+        m_heading = FindPlayerBody()->GetHeading();
         m_isOut = true;
     }
     FollowGoal(m_position, m_velocity, goal.position, goal.velocity, STIFFNESS, MAX_PULL, seconds);
@@ -207,8 +216,49 @@ void Companion::Fly(float seconds) {
                                    std::sin(m_time * 3.1f) * 0.12f);
 }
 
+// Looks where it flies. While it hovers, it looks where the player looks, and at the player while it waits.
+void Companion::Turn(float seconds) {
+    CPhysical* body = FindPlayerBody();
+    const float speed = m_velocity.Magnitude2D();
+    float wanted = body->GetHeading();
+    if (speed > MIN_FLIGHT) {
+        wanted = std::atan2(-m_velocity.x, m_velocity.y);
+    } else if (m_isWaiting) {
+        const CVector way = body->GetPosition() - m_position;
+        wanted = std::atan2(-way.x, way.y);
+    }
+    const float turn = std::remainder(wanted - m_heading, FULL_TURN);
+    m_heading = std::remainder(m_heading + turn * std::min(seconds * TURN_SPEED, 1.0f), FULL_TURN);
+
+    const float soft = std::min(seconds * TURN_SPEED, 1.0f);
+    m_bank += (std::clamp(turn, -MAX_BANK, MAX_BANK) - m_bank) * soft;
+    m_pitch += (std::clamp(m_velocity.z * 0.06f, -MAX_PITCH, MAX_PITCH) - m_pitch) * soft;
+    const float beats = CALM_FLAPS + (FAST_FLAPS - CALM_FLAPS) * std::min(speed / 10.0f, 1.0f);
+    m_flapping = std::fmod(m_flapping + seconds * beats * FULL_TURN, FULL_TURN);
+}
+
+Pose Companion::GetPose() const {
+    const CVector level(std::cos(m_heading), std::sin(m_heading), 0.0f), ahead(-level.y, level.x, 0.0f), above(0.0f, 0.0f, 1.0f);
+    Pose pose;
+    pose.position = m_shown;
+    pose.forward = ahead * std::cos(m_pitch) + above * std::sin(m_pitch);
+    const CVector up = above * std::cos(m_pitch) - ahead * std::sin(m_pitch);
+    pose.right = level * std::cos(m_bank) + up * std::sin(m_bank);
+    pose.up = up * std::cos(m_bank) - level * std::sin(m_bank);
+    pose.size = GetSize();
+    pose.flap = std::sin(m_flapping);
+    pose.colour = m_colour;
+    return pose;
+}
+
+void Companion::Draw() const {
+    if (!m_isOut || !FindPlayerPed()) return;
+    DrawTrail();
+    DrawWings(GetPose());
+}
+
 void Companion::UpdateColour(float seconds) {
-    const CVector& wanted = m_mood == Mood::Guiding ? AMBER : m_mood == Mood::AtTarget ? MAGENTA : WHITE;
+    const CVector& wanted = m_mood == Mood::Guiding ? AMBER : m_mood == Mood::AtTarget ? MAGENTA : GREEN;
     m_colour += (wanted - m_colour) * std::min(seconds * COLOUR_SPEED, 1.0f);
 }
 
@@ -226,12 +276,17 @@ float Companion::SizeNearPlayer() const {
     return SMALL_SIZE + (1.0f - SMALL_SIZE) * part;
 }
 
+// Also grows a little with the distance to the camera, to stay visible ahead of a fast car.
+float Companion::GetSize() const {
+    const float distance = (TheCamera.GetPosition() - m_shown).Magnitude();
+    return std::clamp(distance / 10.0f, 1.0f, 2.5f) * SizeNearPlayer();
+}
+
 void Companion::Glow() const {
     const auto red = static_cast<unsigned char>(m_colour.x), green = static_cast<unsigned char>(m_colour.y),
                blue = static_cast<unsigned char>(m_colour.z);
-    // Grows a little with the distance, to stay visible ahead of a fast car.
-    const float distance = (TheCamera.GetPosition() - m_shown).Magnitude();
-    const float size = std::clamp(distance / 10.0f, 1.0f, 2.5f) * SizeNearPlayer() * (1.0f + 0.12f * std::sin(m_time * 7.0f));
+    const Pose pose = GetPose();
+    const float size = pose.size * (1.0f + 0.12f * std::sin(m_time * 7.0f));
     // The game tells its coronas apart by a number. Addresses inside this object are not used by anything else.
     const auto add = [&](const void* id, unsigned char r, unsigned char g, unsigned char b, float radius) {
         CCoronas::RegisterCorona(reinterpret_cast<unsigned>(id), nullptr, r, g, b, 255, m_shown, radius, 200.0f,
@@ -245,7 +300,7 @@ void Companion::Glow() const {
 
 // A ribbon that always turns its flat side to the camera, and gets thinner and fainter towards its end.
 void Companion::DrawTrail() const {
-    if (!m_isOut || m_trail.empty() || !FindPlayerPed()) return;
+    if (m_trail.empty()) return;
     const float width = TRAIL_WIDTH * SizeNearPlayer();
     std::vector<RwIm3DVertex> vertices;
     const CVector camera = TheCamera.GetPosition();

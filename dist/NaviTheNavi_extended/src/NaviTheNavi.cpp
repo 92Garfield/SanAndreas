@@ -13,7 +13,7 @@ NaviTheNavi::NaviTheNavi() {
         UpdateRoute();
         m_companion.Update();
     };
-    Events::renderEffectsEvent += [this] { m_companion.DrawTrail(); };
+    Events::renderEffectsEvent += [this] { m_companion.Draw(); };
     // The game draws its map icons through one function, both on the minimap and on the map screen.
     // Drawing just before it puts our things above the map and below the game's icons.
     Events::drawBlipsEvent.before += [this] { DrawOnMap(); };

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "CompanionWings.h"
 #include "Settings.h"
 
 #include <CVector.h>
@@ -16,7 +17,7 @@ public:
     // Call once per frame, after the game has moved everything.
     void Update();
     // Call while the game draws its effects.
-    void DrawTrail() const;
+    void Draw() const;
 
 private:
     enum class Mood { Idle, Guiding, AtTarget };
@@ -38,7 +39,11 @@ private:
     void Fly(float seconds);
     void UpdateColour(float seconds);
     void UpdateTrail(float seconds);
+    void Turn(float seconds);
     void Glow() const;
+    void DrawTrail() const;
+    Pose GetPose() const;
+    float GetSize() const;
     float SizeNearPlayer() const;
 
     const Settings& m_settings;
@@ -54,6 +59,10 @@ private:
     unsigned m_routeNumber = 0;     // the route these belong to
     float m_time = 0;               // seconds of flight, for bobbing and circling
     CVector m_position, m_velocity; // without the bobbing
+    float m_heading = 0;            // in radians, as the game counts them
+    float m_bank = 0;               // leans to the left, in radians
+    float m_pitch = 0;              // nose up, in radians
+    float m_flapping = 0;           // where in the wing beat it is, in radians
     CVector m_shown;                // with it
     CVector m_colour;               // red, green and blue from 0 to 255
     std::deque<TrailPoint> m_trail; // newest first

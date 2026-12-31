@@ -44,11 +44,11 @@ Your own map marker always comes first. Remove it to return to the automatic rou
 
 | Colour | When | What it does |
 |---|---|---|
-| White | No target, or inside a building | Stays beside you, or above your vehicle |
+| Green | No target, or inside a building | Stays beside you, or above your vehicle |
 | Amber | On the way to a target | Flies ahead along the route, further ahead the faster you are |
 | Magenta | Within 40 m of the target | Flies to it and circles it, also on roofs |
 
-Close to you it shrinks to half its size. At a sharp corner it flies on around it and waits 20 m behind it until you catch up. It uses the same target as the route on the map. It is hidden in cutscenes and flies through walls.
+Close to you it shrinks to 40% of its size. At a sharp corner it flies on around it and waits 20 m behind it until you catch up. It uses the same target as the route on the map. It is hidden in cutscenes and flies through walls.
 
 ## Limits
 
@@ -80,6 +80,7 @@ Close the game, then run `src\build.cmd`. It needs Visual Studio 2022 Build Tool
 | `AutoTargets` | Lists the mission, taxi and collectible targets for the automatic route |
 | `Navigator` | Follows the map marker or the closest automatic target, and keeps the route up to date |
 | `Companion` | The firefly: where it flies, its glow and its trail |
+| `CompanionWings` | Its flapping wings |
 | `Flight.h` | The maths of its flight, without the game |
 | `Collectibles` | Lists what is still to be collected |
 | `MapDrawing` | Draws lines and markers on the minimap and the map screen |
