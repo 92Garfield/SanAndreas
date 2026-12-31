@@ -14,7 +14,8 @@ namespace {
 constexpr float    SNAP_DISTANCE     = 8.0f;   // on the 448-line screen layout
 constexpr float    ARRIVED_DISTANCE  = 20.0f;  // metres, like all below
 constexpr float    OFF_ROUTE         = 40.0f;
-constexpr float    MIN_MOVE          = 25.0f;  // no new search before the player has moved this far
+constexpr float    MIN_MOVE          = 25.0f;  // no new search before the player or the target has moved this far
+constexpr float    MUCH_CLOSER       = 50.0f;  // another automatic target must be this much closer to take over
 constexpr float    LOOK_AHEAD        = 300.0f; // how far along the route to look for the player
 constexpr float    SHOW_GAP          = 8.0f;   // shortest off-street line worth drawing
 constexpr unsigned MIN_SEARCH_GAP_MS = 1000;
@@ -36,10 +37,7 @@ tRadarTrace* FindMarker() {
     return found == last ? nullptr : found;
 }
 
-// Different for every marker the player sets.
-unsigned GetId(const tRadarTrace& marker) {
-    return static_cast<unsigned>(&marker - CRadar::ms_RadarTrace + 1) << 16 | marker.m_nCounter;
-}
+Point ToPoint(const CVector& position) { return { position.x, position.y }; }
 
 Point NearestOnLine(Point position, Point a, Point b) {
     const float dx = b.x - a.x, dy = b.y - a.y, square = dx * dx + dy * dy;
@@ -64,25 +62,32 @@ Navigator::Travel Navigator::GetTravel() {
     }
 }
 
-void Navigator::Update(const std::vector<Collectible>& shown) {
-    tRadarTrace* marker = FindMarker();
-    m_hasTarget = marker != nullptr;
-    if (!marker) {
+void Navigator::Update(const std::vector<Collectible>& shown, const std::vector<RouteTarget>& autoTargets) {
+    // Inside buildings, this is the position of the entrance.
+    const CVector position = FindPlayerCentreOfWorld_NoInteriorShift(0);
+    m_player = ToPoint(position);
+
+    RouteTarget markerTarget{};
+    const RouteTarget* target = nullptr;
+    if (tRadarTrace* marker = FindMarker()) {
+        const unsigned id = GetBlipId(*marker);
+        if (id != m_markerId && MapDrawing::IsMapScreen()) SnapToCollectible(*marker, shown);
+        m_markerId = id;
+        markerTarget = { id, marker->m_vecPos };
+        target = &markerTarget;
+    } else {
         m_markerId = 0;
+        target = ChooseTarget(autoTargets);
+    }
+    if (!target) {
+        m_hasTarget = false;
         m_route.clear();
         return;
     }
-    if (const unsigned id = GetId(*marker); id != m_markerId) {
-        m_markerId = id;
-        if (MapDrawing::IsMapScreen()) SnapToCollectible(*marker, shown);
-    }
-
-    const Point target{ marker->m_vecPos.x, marker->m_vecPos.y };
-    const bool isNewTarget = Distance(target, m_target) > 0.5f;
-    m_target = target;
-    // Inside buildings, this is the position of the entrance.
-    const CVector position = FindPlayerCentreOfWorld_NoInteriorShift(0);
-    m_player = { position.x, position.y };
+    const bool isNewTarget = !IsCurrent(*target);
+    m_hasTarget = true;
+    m_targetId = target->id;
+    m_target = ToPoint(target->position);
 
     FollowRoute();
     const Travel travel = GetTravel();
@@ -102,16 +107,35 @@ void Navigator::SnapToCollectible(tRadarTrace& marker, const std::vector<Collect
     marker.m_vecPos = position;
 }
 
-bool Navigator::NeedsNewRoute(Travel travel, bool isNewTarget) {
+// Blips can move and keep their id. Collectibles have no id but stay in place.
+bool Navigator::IsCurrent(const RouteTarget& target) const {
+    return m_hasTarget && target.id == m_targetId && (target.id || Distance(ToPoint(target.position), m_target) < 0.5f);
+}
+
+// The closest one, but keeps the current one if that is only a little further away.
+const RouteTarget* Navigator::ChooseTarget(const std::vector<RouteTarget>& targets) const {
+    const RouteTarget* best = nullptr;
+    float bestDistance = 0;
+    for (const RouteTarget& target : targets) {
+        const float distance = Distance(m_player, ToPoint(target.position)) - (IsCurrent(target) ? MUCH_CLOSER : 0.0f);
+        if (best && distance >= bestDistance) continue;
+        best = &target;
+        bestDistance = distance;
+    }
+    return best;
+}
+
+bool Navigator::NeedsNewRoute(Travel travel, bool isNewTarget) const {
     if (isNewTarget || travel != m_travel || !m_searchedMs) return true;
-    if (travel == Travel::Direct || CGame::currArea != 0) return false;
-    return (m_route.empty() || m_offRoute > OFF_ROUTE) && Distance(m_player, m_searchedAt) > MIN_MOVE
-        && GetTickCount() - m_searchedMs >= MIN_SEARCH_GAP_MS;
+    if (travel == Travel::Direct || GetTickCount() - m_searchedMs < MIN_SEARCH_GAP_MS) return false;
+    if (Distance(m_target, m_searchedTarget) > MIN_MOVE) return true;
+    return CGame::currArea == 0 && (m_route.empty() || m_offRoute > OFF_ROUTE) && Distance(m_player, m_searchedAt) > MIN_MOVE;
 }
 
 void Navigator::FindRoute(Travel travel, float height) {
     m_travel = travel;
     m_searchedAt = m_player;
+    m_searchedTarget = m_target;
     m_searchedMs = std::max<unsigned>(GetTickCount(), 1);
     m_route.clear();
     if (travel != Travel::Direct) m_route = m_finder.Find(m_player, &height, m_target, travel == Travel::Driving);

@@ -12,6 +12,12 @@
 #include <algorithm>
 #include <cstdio>
 
+namespace {
+
+constexpr std::array<const char*, AUTO_COUNT> AUTO_LABELS{ "Route: mission", "Route: taxi", "Route: collectible" };
+
+} // namespace
+
 MapPanel::MapPanel(Settings& settings) : m_settings(settings) { m_file.Load(m_settings); }
 
 void MapPanel::UpdateAndDraw() {
@@ -30,13 +36,15 @@ void MapPanel::HandleKeys() {
         const bool areAllShown = std::all_of(shown.begin(), shown.end(), [](bool isShown) { return isShown; });
         m_settings.isShown.fill(!areAllShown);
     }
-    if (m_settings.isShown != before.isShown) m_file.Save(m_settings);
+    for (int i = 0; i < AUTO_COUNT; ++i)
+        if (m_autoKeys[i].IsNew()) m_settings.isAuto[i] = !m_settings.isAuto[i];
+    if (m_settings.isShown != before.isShown || m_settings.isAuto != before.isAuto) m_file.Save(m_settings);
 }
 
 void MapPanel::Draw() const {
     const float unit = ScreenUnit();
     const float width = 118.0f * unit, rowHeight = 13.0f * unit, padding = 5.0f * unit;
-    const float height = rowHeight * (TYPE_COUNT + 1) + padding * 2;
+    const float height = rowHeight * (TYPE_COUNT + 1 + AUTO_COUNT) + padding * 2;
     // The top right corner of the map's frame, which the game stretches with the screen.
     const float left = RsGlobal.maximumWidth * 574.0f / 640.0f - width, top = 66.0f * unit;
 
@@ -79,6 +87,9 @@ void MapPanel::Draw() const {
         }
     }
     print("0", "All on / off", "", on);
+    for (int i = 0; i < AUTO_COUNT; ++i)
+        print(std::to_string(TYPE_COUNT + 1 + i).c_str(), AUTO_LABELS[i], m_settings.isAuto[i] ? "on" : "off",
+              m_settings.isAuto[i] ? on : off);
     CFont::DrawFonts(); // flush the text now, while our render states are set
     CFont::SetOrientation(ALIGN_LEFT);
     CFont::SetDropShadowPosition(0);

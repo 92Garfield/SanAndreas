@@ -6,7 +6,7 @@
 
 #include <array>
 
-// The list of collectible types on the map screen, and the number keys that switch them.
+// The list of collectible types and automatic route targets on the map screen, and the number keys that switch them.
 class MapPanel {
 public:
     explicit MapPanel(Settings& settings);
@@ -22,4 +22,5 @@ private:
     SettingsFile m_file;
     std::array<KeyPress, TYPE_COUNT> m_typeKeys{ KeyPress('1'), KeyPress('2'), KeyPress('3'), KeyPress('4'), KeyPress('5') };
     KeyPress m_allKey{ '0' };
+    std::array<KeyPress, AUTO_COUNT> m_autoKeys{ KeyPress('6'), KeyPress('7'), KeyPress('8') };
 };

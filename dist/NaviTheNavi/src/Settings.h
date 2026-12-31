@@ -22,8 +22,16 @@ inline const std::array<TypeLook, TYPE_COUNT> TYPE_LOOKS{ {
     { "Stunt jumps", CRGBA(255, 130,  50, 255),  3, 180.0f },
 } };
 
+// What the route can lead to by itself.
+enum class AutoTarget { Mission, Taxi, Collectible };
+constexpr int AUTO_COUNT = 3;
+
+inline constexpr std::array<const char*, AUTO_COUNT> AUTO_NAMES{ "Mission", "Taxi", "Collectible" }; // in the settings file
+
 struct Settings {
     std::array<bool, TYPE_COUNT> isShown{ true, true, true, true, true }; // same order as CollectibleType
+    std::array<bool, AUTO_COUNT> isAuto{};                                // same order as AutoTarget
 
     bool IsShown(CollectibleType type) const { return isShown[static_cast<int>(type)]; }
+    bool IsAuto(AutoTarget target) const { return isAuto[static_cast<int>(target)]; }
 };

@@ -1,5 +1,6 @@
 #include "NaviTheNavi.h"
 
+#include "AutoTargets.h"
 #include "MapDrawing.h"
 
 #include <common.h>
@@ -26,7 +27,7 @@ void NaviTheNavi::LoadStreets() {
 void NaviTheNavi::DrawOnMap() {
     if (!FindPlayerPed()) return;
     const std::vector<Collectible> shown = ListRemaining(m_settings);
-    m_navigator.Update(shown);
+    m_navigator.Update(shown, ListAutoTargets(m_settings, shown));
     MapDrawing drawing;
     m_navigator.Draw(drawing);
     for (const Collectible& item : shown)

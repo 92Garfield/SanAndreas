@@ -4,8 +4,23 @@
 
 namespace {
 
-constexpr char FILE_NAME[] = "NaviTheNavi.ini";
-constexpr char SECTION[]   = "Show";
+constexpr char FILE_NAME[]    = "NaviTheNavi.ini";
+constexpr char SHOW_SECTION[] = "Show";
+constexpr char AUTO_SECTION[] = "Auto route";
+
+void AddEntry(std::string& lines, const char* key, bool value) {
+    lines += std::string(key) + (value ? "=1" : "=0");
+    lines += '\0';
+}
+
+// Takes "key=value" entries, each ending in a zero.
+void WriteSection(const char* section, const std::string& lines, const std::string& path) {
+    // Mod Loader redirects this function in every .asi to another folder while the file does not exist yet.
+    // Looking it up by name gets the original.
+    const auto write = reinterpret_cast<decltype(&WritePrivateProfileSectionA)>(
+        GetProcAddress(GetModuleHandleA("kernel32.dll"), "WritePrivateProfileSectionA"));
+    if (write) write(section, lines.c_str(), path.c_str());
+}
 
 } // namespace
 
@@ -20,19 +35,17 @@ SettingsFile::SettingsFile() {
 }
 
 void SettingsFile::Load(Settings& settings) const {
-    for (int i = 0; i < TYPE_COUNT; ++i)
-        settings.isShown[i] = GetPrivateProfileIntA(SECTION, TYPE_LOOKS[i].label, settings.isShown[i], m_path.c_str()) != 0;
+    const auto read = [this](const char* section, const char* key, bool& value) {
+        value = GetPrivateProfileIntA(section, key, value, m_path.c_str()) != 0;
+    };
+    for (int i = 0; i < TYPE_COUNT; ++i) read(SHOW_SECTION, TYPE_LOOKS[i].label, settings.isShown[i]);
+    for (int i = 0; i < AUTO_COUNT; ++i) read(AUTO_SECTION, AUTO_NAMES[i], settings.isAuto[i]);
 }
 
 void SettingsFile::Save(const Settings& settings) const {
-    std::string lines; // "key=value" entries, each ending in a zero
-    for (int i = 0; i < TYPE_COUNT; ++i) {
-        lines += std::string(TYPE_LOOKS[i].label) + (settings.isShown[i] ? "=1" : "=0");
-        lines += '\0';
-    }
-    // Mod Loader redirects this function in every .asi to another folder while the file does not exist yet.
-    // Looking it up by name gets the original.
-    const auto write = reinterpret_cast<decltype(&WritePrivateProfileSectionA)>(
-        GetProcAddress(GetModuleHandleA("kernel32.dll"), "WritePrivateProfileSectionA"));
-    if (write) write(SECTION, lines.c_str(), m_path.c_str());
+    std::string shown, automatic;
+    for (int i = 0; i < TYPE_COUNT; ++i) AddEntry(shown, TYPE_LOOKS[i].label, settings.isShown[i]);
+    for (int i = 0; i < AUTO_COUNT; ++i) AddEntry(automatic, AUTO_NAMES[i], settings.isAuto[i]);
+    WriteSection(SHOW_SECTION, shown, m_path);
+    WriteSection(AUTO_SECTION, automatic, m_path);
 }
